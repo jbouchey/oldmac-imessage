@@ -122,6 +122,7 @@ prompt on its own screen. Click OK there and run `doctor` again.
 | `imsg poll` | New incoming messages since the last time you ran it |
 | `imsg resolve "Avery"` | Shows who a name, number or email matches |
 | `imsg contacts` | Reloads contact names from the Mac |
+| `imsg people` | Lists everyone in Contacts; the panel uses it to suggest names |
 
 Useful options for `send`:
 
@@ -167,7 +168,7 @@ o.bind("SUPER + ALT + M", "Messages", "omarchy-shell jbouchey.imessage toggle")
 |---|---|---|
 | List | ↑ ↓ or j k | Move |
 | List | Enter | Open the conversation |
-| List | N | New conversation: type a name, number or email |
+| List | N, or the pencil button in the header | New conversation: type a name, number or email. Matching conversations and contacts are suggested as you type; ↑↓ and Enter pick one |
 | List | R | Refresh |
 | Conversation | Enter | Send |
 | Conversation | PgUp PgDn | Scroll |
@@ -245,6 +246,7 @@ problem, please open an issue marked "security", or contact the author privately
 ## Tests
 
 ```bash
+node tests/test_suggest.js
 python3 -m unittest discover -s tests
 ```
 

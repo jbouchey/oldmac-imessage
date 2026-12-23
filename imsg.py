@@ -183,6 +183,24 @@ def contacts(refresh=False):
     return names
 
 
+def handle_for(key):
+    """A contact key (see handle_key) as something Messages can be sent to."""
+    return key if "@" in key else "+1" + key if len(key) == 10 else "+" + key
+
+
+def people(limit=5000):
+    """Everyone in Contacts, one row per name, for suggesting who to write to.
+    A person with several numbers or addresses is listed by a phone number."""
+    found = {}
+    for key, name in contacts().items():
+        found.setdefault(name, []).append(key)
+    out = []
+    for name in sorted(found, key=str.lower)[:limit]:
+        keys = found[name]
+        out.append({"id": handle_for(next((k for k in keys if "@" not in k), keys[0])), "name": name})
+    return out
+
+
 def name_for(handle, names):
     return names.get(handle_key(handle)) or handle
 
@@ -427,8 +445,7 @@ def resolve_target(who, chats=None):
     names = [n for n in found if n.lower() == who.lower()] or list(found)
     if len(names) == 1:
         keys = found[names[0]]
-        key = next((k for k in keys if "@" not in k), keys[0])
-        return new_target(key if "@" in key else "+1" + key if len(key) == 10 else "+" + key, names[0])
+        return new_target(handle_for(next((k for k in keys if "@" not in k), keys[0])), names[0])
     if names:
         raise BridgeError("More than one contact matches: " + "; ".join(sorted(names)[:6]))
     raise BridgeError(f"Nobody matches “{who}”. Use a phone number or email for someone new.")
@@ -633,6 +650,7 @@ def main(argv=None):
     p.add_argument("--since", type=int, help="message number (default: the saved one)")
     p.add_argument("--keep", action="store_true", help="don't move the saved marker")
     sub.add_parser("contacts", help="reload contact names from the Mac")
+    sub.add_parser("people", help="everyone in Contacts, for suggesting who to write to")
     p = sub.add_parser("resolve", help="find who a name, number or email is")
     p.add_argument("who")
     a = ap.parse_args(argv)
@@ -716,6 +734,11 @@ def main(argv=None):
         if a.cmd == "resolve":
             t = resolve_target(a.who)
             emit(t, f"{t['name']} ({t['id']})")
+            return 0
+
+        if a.cmd == "people":
+            everyone = people()
+            emit(everyone, "\n".join(f"{p['name']} ({p['id']})" for p in everyone) or "No contacts.")
             return 0
 
         if a.cmd == "contacts":

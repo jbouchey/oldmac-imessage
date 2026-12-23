@@ -4,6 +4,7 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "Suggest.js" as Suggest
 
 // The Messages panel: a list of recent conversations, and one conversation
 // with a box to reply in. BarWidget.qml owns the bar icon and hands this
@@ -37,6 +38,13 @@ Panel {
   // Typing a name or number for a conversation that isn't in the list.
   property bool composing: false
   property string pendingChat: ""
+  // What's typed in the "to" box, and who it could mean. Names from Contacts
+  // are loaded when composing starts and matched here, so typing is instant.
+  property string query: ""
+  property var people: []
+  readonly property var suggestions: composing && query.trim() !== "" ? Suggest.suggest(query, chats, people, 6) : []
+  property int suggested: 0
+  onSuggestionsChanged: suggested = 0
 
   readonly property color fg: Commons.Color.popups.text
   readonly property color accent: Commons.Color.accent
@@ -137,13 +145,52 @@ Panel {
 
   function startComposing() {
     root.composing = true
+    root.query = ""
     root.errorText = ""
+    if (!peopleProc.running) peopleProc.running = true
     Qt.callLater(function() {
       var content = panel.loadedContent
       if (!content) return
       content.toField.text = ""
       content.toField.forceActiveFocus()
     })
+  }
+
+  function moveSuggestion(delta) {
+    if (root.suggestions.length === 0) return
+    root.suggested = Math.max(0, Math.min(root.suggestions.length - 1, root.suggested + delta))
+  }
+
+  // Enter in the "to" box: the highlighted suggestion, or else whatever was typed.
+  function acceptRecipient() {
+    if (root.suggestions.length > 0) pickSuggestion(Math.min(root.suggested, root.suggestions.length - 1))
+    else resolveRecipient()
+  }
+
+  function pickSuggestion(index) {
+    var s = root.suggestions[index]
+    if (!s || resolveProc.running) return
+    root.errorText = ""
+    if (s.chat) {
+      for (var i = 0; i < root.chats.length; i++)
+        if (root.chats[i].id === s.id) { root.composing = false; root.openChat(i); return }
+    }
+    // Someone from Contacts: the tool finds an older conversation, or starts one.
+    resolveProc.command = root.imsgCommand(["resolve", "--", s.id])
+    resolveProc.running = true
+  }
+
+  function cleanPeople(raw) {
+    var out = []
+    if (!Array.isArray(raw)) return out
+    for (var i = 0; i < raw.length && out.length < 5000; i++) {
+      var p = raw[i]
+      if (!p || typeof p.id !== "string" || typeof p.name !== "string") continue
+      if (!/^(\+?[0-9]{3,15}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]{1,80})$/.test(p.id) || p.id.length > 120) continue
+      var name = p.name.replace(/\s+/g, " ").trim().slice(0, 80)
+      if (name !== "") out.push({ id: p.id, name: name })
+    }
+    return out
   }
 
   function cancelComposing() {
@@ -302,6 +349,19 @@ Panel {
     }
   }
 
+  // A miss here only means no suggestions: typing a full name or number still works.
+  Process {
+    id: peopleProc
+    command: root.imsgCommand(["people"])
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var res = root.parse(text)
+        if (Array.isArray(res)) root.people = root.cleanPeople(res)
+      }
+    }
+  }
+
   Process {
     id: sendProc
     property string outgoing: ""
@@ -413,9 +473,30 @@ Panel {
           elide: Text.ElideRight
         }
 
+        // Start a conversation with someone who isn't in the list (same as N).
+        Plain {
+          id: newGlyph
+          visible: root.view === "list"
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          text: "\u{F090C}"
+          color: newArea.containsMouse || root.composing ? root.accent : root.dim
+          font.pixelSize: Style.font.subtitle
+
+          MouseArea {
+            id: newArea
+            anchors.fill: parent
+            anchors.margins: -Style.space(6)
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: { if (root.composing) root.cancelComposing(); else root.startComposing() }
+          }
+        }
+
         Plain {
           id: headerNote
-          anchors.right: parent.right
+          anchors.right: newGlyph.visible ? newGlyph.left : parent.right
+          anchors.rightMargin: newGlyph.visible ? Style.space(10) : 0
           anchors.verticalCenter: parent.verticalCenter
           color: root.dim
           font.pixelSize: Style.font.bodySmall
@@ -438,20 +519,98 @@ Panel {
         font.family: root.fontFamily
         maximumLength: 120
         placeholderText: strings.t("placeholder.to")
+        onTextChanged: { root.query = text; if (root.errorText !== "") root.errorText = "" }
 
         Keys.onPressed: function(event) {
           if (event.key === Qt.Key_Escape) {
             root.cancelComposing(); event.accepted = true
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            root.resolveRecipient(); event.accepted = true
+            root.acceptRecipient(); event.accepted = true
+          } else if (event.key === Qt.Key_Down || event.key === Qt.Key_Up) {
+            root.moveSuggestion(event.key === Qt.Key_Down ? 1 : -1); event.accepted = true
           }
         }
+      }
+
+      // ---- Who that could be: recent conversations, then Contacts
+      ListView {
+        id: suggestList
+        visible: root.view === "list" && root.composing && root.query.trim() !== ""
+        anchors.top: toField.bottom
+        anchors.topMargin: Style.space(6)
+        anchors.bottom: footer.top
+        anchors.bottomMargin: Style.space(6)
+        anchors.left: parent.left
+        anchors.right: parent.right
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        model: root.suggestions
+        currentIndex: root.suggested
+        highlightMoveDuration: 0
+
+        delegate: Item {
+          id: hit
+          required property var modelData
+          required property int index
+          width: suggestList.width
+          height: Style.space(38)
+
+          Rectangle {
+            anchors.fill: parent
+            radius: Style.cornerRadius
+            color: hit.index === root.suggested ? root.faint : "transparent"
+          }
+
+          Plain {
+            id: hitName
+            anchors.left: parent.left
+            anchors.leftMargin: Style.space(10)
+            anchors.right: hitDetail.left
+            anchors.rightMargin: Style.space(8)
+            anchors.verticalCenter: parent.verticalCenter
+            text: hit.modelData.name
+            font.bold: true
+            elide: Text.ElideRight
+          }
+
+          Plain {
+            id: hitDetail
+            anchors.right: parent.right
+            anchors.rightMargin: Style.space(10)
+            anchors.verticalCenter: parent.verticalCenter
+            text: hit.modelData.group
+              ? strings.tn("group.people", hit.modelData.people).arg(Commons.I18n.formatNumber(hit.modelData.people))
+              : hit.modelData.id
+            color: root.dim
+            font.pixelSize: Style.font.bodySmall
+          }
+
+          MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onEntered: root.suggested = hit.index
+            onClicked: root.pickSuggestion(hit.index)
+          }
+        }
+      }
+
+      Plain {
+        visible: suggestList.visible && root.suggestions.length === 0 && root.errorText === ""
+        anchors.top: suggestList.top
+        anchors.topMargin: Style.space(10)
+        anchors.left: parent.left
+        anchors.leftMargin: Style.space(10)
+        anchors.right: parent.right
+        wrapMode: Text.Wrap
+        color: root.dim
+        text: strings.t("suggest.none")
       }
 
       // ---- Conversations
       ListView {
         id: list
-        visible: root.view === "list"
+        visible: root.view === "list" && !suggestList.visible
         anchors.top: toField.visible ? toField.bottom : header.bottom
         anchors.topMargin: Style.space(6)
         anchors.bottom: footer.top
@@ -590,7 +749,7 @@ Panel {
       }
 
       Plain {
-        visible: (root.view === "list" && root.chats.length === 0) || (root.view === "thread" && root.messages.length === 0)
+        visible: (list.visible && root.chats.length === 0) || (root.view === "thread" && root.messages.length === 0)
         anchors.centerIn: root.view === "list" ? list : thread
         color: root.dim
         text: (root.view === "list" ? root.loadingChats : root.loadingThread) ? strings.t("loading")

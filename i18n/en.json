@@ -26,7 +26,8 @@
   },
   "error.generic": "Couldn't reach the bridge.",
   "notify.group": "%1 in %2",
-  "hint.to": "Enter find · Esc cancel",
+  "hint.to": "↑↓ choose · Enter open · Esc cancel",
+  "suggest.none": "Nobody in Contacts matches. Enter tries it as a phone number or email.",
   "placeholder.to": "Name, phone number or email",
   "notify.hidden": "New message",
   "send.sentText": "Sent as a text message"

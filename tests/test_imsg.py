@@ -226,6 +226,27 @@ class Resolving(Base):
             imsg.resolve_target("zzzz")
 
 
+class People(Base):
+    def test_one_row_per_name_in_name_order(self):
+        self.assertEqual([p["name"] for p in imsg.people()],
+                         ["Avery Example", "Blake Sample", "Casey Placeholder", "Devon Standin"])
+
+    def test_ids_are_ready_to_send_to(self):
+        ids = {p["name"]: p["id"] for p in imsg.people()}
+        self.assertEqual(ids["Avery Example"], "+15550100001")
+        self.assertEqual(ids["Casey Placeholder"], "casey@example.com")
+        for p in imsg.people():
+            self.assertRegex(p["id"], imsg.HANDLE_OK)
+
+    def test_someone_with_an_email_and_a_number_is_listed_by_the_number(self):
+        imsg.LOCAL_CONTACTS.update({"robin@example.com": "Robin Madeup", "5550100009": "Robin Madeup"})
+        robin = [p for p in imsg.people() if p["name"] == "Robin Madeup"]
+        self.assertEqual(robin, [{"id": "+15550100009", "name": "Robin Madeup"}])
+
+    def test_the_list_is_capped(self):
+        self.assertEqual(len(imsg.people(limit=2)), 2)
+
+
 class Settings(Base):
     def config(self, data, env=None):
         path = os.path.join(self.dir.name, "config.json")
@@ -290,6 +311,11 @@ class CommandLine(unittest.TestCase):
         code, thread = self.run_cli("read", "avery")
         self.assertEqual(thread["chat"]["name"], "Avery Example")
         self.assertEqual(len(thread["messages"]), 6)
+
+    def test_demo_people(self):
+        code, everyone = self.run_cli("people")
+        self.assertEqual((code, len(everyone)), (0, 4))
+        self.assertEqual(sorted(everyone[0]), ["id", "name"])
 
     def test_demo_send_sends_nothing(self):
         code, res = self.run_cli("send", "--yes", "avery", "hello")

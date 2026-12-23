@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "jbouchey.imessage",
+  "name": "iMessage",
+  "version": "1.0.0",
+  "author": "jbouchey",
+  "license": "MIT",
+  "description": "Read and send iMessages through a Mac you own, over SSH.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "iMessage",
+    "description": "Conversations, replies and new-message notifications",
+    "category": "Communication",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

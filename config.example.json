@@ -1,0 +1,6 @@
+{
+  "mac": "you@your-mac.local",
+  "jump": "",
+  "key": "~/.ssh/id_ed25519",
+  "key_on": "local"
+}

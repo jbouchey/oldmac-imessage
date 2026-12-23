@@ -1,0 +1,33 @@
+{
+  "title": "Messages",
+  "tooltip.none": "Messages",
+  "tooltip.new": {
+    "one": "%1 new message",
+    "other": "%1 new messages"
+  },
+  "tooltip.offline": "Messages: the bridge isn't reachable",
+  "loading": "Loading…",
+  "empty.chats": "No conversations.",
+  "empty.thread": "No messages in this conversation yet.",
+  "hint.list": "↑↓ move · Enter open · N new · R refresh · Esc close",
+  "hint.thread": "Enter send · PgUp/PgDn scroll · Esc back",
+  "placeholder": "Message %1",
+  "placeholder.sms": "Text message to %1",
+  "sending": "Sending…",
+  "send.delivered": "Delivered",
+  "send.sent": "Sent",
+  "send.failed": "Not sent. The Mac reported an error.",
+  "me": "Me",
+  "you.prefix": "You: %1",
+  "attachment": "Attachment",
+  "group.people": {
+    "one": "%1 person",
+    "other": "%1 people"
+  },
+  "error.generic": "Couldn't reach the bridge.",
+  "notify.group": "%1 in %2",
+  "hint.to": "Enter find · Esc cancel",
+  "placeholder.to": "Name, phone number or email",
+  "notify.hidden": "New message",
+  "send.sentText": "Sent as a text message"
+}
